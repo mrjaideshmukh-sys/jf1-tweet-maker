@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SG Tweet Post Maker</title>
+<style>
+:root{color-scheme:dark;--bg:#121011;--panel:#1c191a;--line:#302a2b;--ink:#f3f1f1;--mute:#a39b9c;--acc:#ffd400}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px max(4vw,16px);border-bottom:1px solid var(--line)}
+header img{height:30px}
+header h1{font-size:18px;margin:0;font-weight:700}
+main{max-width:1100px;margin:0 auto;padding:18px max(4vw,16px) 60px}
+textarea{width:100%;min-height:130px;resize:vertical;background:#0c0a0b;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px;font:16px/1.45 inherit;font-family:inherit}
+textarea:focus-visible,.btn:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.btn{appearance:none;border:1px solid var(--line);background:#262122;color:var(--ink);border-radius:10px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer;min-height:44px}
+.btn:disabled{opacity:.45;cursor:default}
+.go{background:var(--acc);border-color:var(--acc);color:#111;flex:1;min-width:160px}
+.chk{display:flex;gap:8px;align-items:center;color:var(--mute);font-size:14px;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--acc)}
+#status{color:var(--mute);font-size:14px;margin:14px 2px 0;min-height:20px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:16px;margin-top:16px}
+.item{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.item img{width:100%;aspect-ratio:3/4;border-radius:8px;display:block;background:#000}
+.item .nm{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .err{color:#ff8a80;font-size:14px}
+.item .btn{width:100%}
+.empty{color:var(--mute);font-size:14px;border:1px dashed var(--line);border-radius:12px;padding:22px;text-align:center;margin-top:16px}
+</style>
+</head>
+<body>
+<header><h1>SG Tweet Post Maker</h1></header>
+<main>
+  <textarea id="links" placeholder="Paste X links here, as many as you want (one per line or all in one go)"></textarea>
+  <div class="row">
+    <button class="btn" id="paste" type="button">Paste</button>
+    <button class="btn go" id="make" type="button">Make posts</button>
+    <button class="btn" id="clear" type="button">Clear</button>
+  </div>
+  <div class="row">
+    <label class="chk"><input type="checkbox" id="optQuote" checked> Include quoted tweet</label>
+    <label class="chk"><input type="checkbox" id="optMedia" checked> Include images/video thumbnail</label>
+  </div>
+  <div id="status"></div>
+  <div class="row" id="allRow" hidden><button class="btn go" id="saveAll" type="button">Save all</button></div>
+  <div id="grid"></div>
+  <div class="empty" id="empty">Posts show up here. Tap Save on each one, or Save all.</div>
+</main>
+<script>
+{
+const W=1080,H=1440,BW=892,PAD=34,CX=541,CY=701,TOPMIN=60,BOTMAX=1300,R=10,LX=492,LY=1312;
+const FONT='-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+const INK='#0f1419',GREY='#536471',BLUE='#1d9bf0',BORDER='#cfd9de';
+const S=3,P=16,IW=568;
+const $=id=>document.getElementById(id);
+const bgP=loadImg('bg.jpg',false), logoP=Promise.resolve(null);
+let results=[];
+
+function loadImg(u,cors=true){return new Promise((res,rej)=>{const i=new Image();if(cors)i.crossOrigin='anonymous';i.onload=()=>res(i);i.onerror=()=>rej(new Error('Image failed to load'));i.src=u})}
+function ids(text){const out=[];const re=/(?:x|twitter)\.com\/[^\/\s]+\/status(?:es)?\/(\d+)/g;let m;while((m=re.exec(text)))out.push(m[1]);
+  if(!out.length)(text.match(/\b\d{12,}\b/g)||[]).forEach(x=>out.push(x));return [...new Set(out)]}
+async function getTweet(id){const r=await fetch('https://api.fxtwitter.com/status/'+id);let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok||!j||!j.tweet)throw new Error((j&&j.message)||('Could not load tweet ('+r.status+')'));return j.tweet}
+
+function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
+function badgeColor(a){const v=a&&a.verification;if(!v||!v.verified)return null;return v.type==='organization'?'#e2b719':v.type==='government'?'#829aab':BLUE}
+function drawBadge(c,x,y,s,col){const cx=x+s/2,cy=y+s/2;c.save();c.fillStyle=col;c.beginPath();
+  for(let i=0;i<8;i++){const a=i*Math.PI/4;c.moveTo(cx+Math.cos(a)*s*.2+s*.3,cy+Math.sin(a)*s*.2);c.arc(cx+Math.cos(a)*s*.2,cy+Math.sin(a)*s*.2,s*.3,0,Math.PI*2)}
+  c.fill();c.strokeStyle='#fff';c.lineWidth=s*.11;c.lineCap='round';c.lineJoin='round';c.beginPath();
+  c.moveTo(cx-s*.2,cy+s*.01);c.lineTo(cx-s*.05,cy+s*.16);c.lineTo(cx+s*.21,cy-s*.15);c.stroke();c.restore()}
+
+function cleanText(t,hasExtra){let s=(t.text||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
+  if(hasExtra)s=s.replace(/\s*https:\/\/t\.co\/\w+\s*$/,'');return s.trim()}
+function toks(text){const out=[];text.split('\n').forEach((line,i)=>{if(i)out.push({nl:1});
+  line.split(/(\s+)/).forEach(w=>{if(w)out.push({t:w,c:/^(@\w|#\w|\$[A-Za-z]|https?:\/\/)/.test(w)?BLUE:INK})})});return out}
+function wrap(c,tk,font,maxW){c.font=font;const L=[[]];let x=0;
+  const push=(t,col)=>{const w=c.measureText(t).width;L[L.length-1].push({t,c:col,w});x+=w};
+  for(const k of tk){if(k.nl){L.push([]);x=0;continue}
+    if(/^\s+$/.test(k.t)){if(x>0)push(' ',k.c);continue}
+    let w=c.measureText(k.t).width;
+    if(x+w>maxW&&x>0){trim(L[L.length-1]);L.push([]);x=0}
+    if(w>maxW){let s='';for(const ch of [...k.t]){if(c.measureText(s+ch).width>maxW-x&&s){push(s,k.c);L.push([]);x=0;s=ch}else s+=ch}push(s,k.c);continue}
+    push(k.t,k.c)}
+  L.forEach(trim);return{L,w:Math.max(0,...L.map(l=>l.reduce((a,b)=>a+b.w,0)))}}
+function trim(l){while(l.length&&l[l.length-1].t===' ')l.pop()}
+function drawLines(c,lay,font,x,y,lh){c.font=font;c.textBaseline='alphabetic';lay.L.forEach((l,i)=>{let xx=x;l.forEach(s=>{c.fillStyle=s.c;c.fillText(s.t,xx,y+i*lh+lh*.75);xx+=s.w})})}
+
+async function mediaItems(t){const all=(t.media&&t.media.all)||[];const out=[];
+  for(const m of all.slice(0,4)){const u=m.type==='photo'?String(m.url).replace('name=orig','name=large'):m.thumbnail_url;if(!u)continue;
+    try{out.push({img:await loadImg(u),w:m.width||1,h:m.height||1})}catch(e){}}return out}
+function mediaBox(items,maxW,maxH){const n=items.length;if(!n)return null;
+  if(n===1){const ar=items[0].h/items[0].w;let w=maxW,h=maxW*ar;if(h>maxH){h=maxH;w=maxH/ar}return{w,h,tiles:[[0,0,w,h]]}}
+  const w=maxW,g=2;
+  if(n===2){const h=w*.6,tw=(w-g)/2;return{w,h,tiles:[[0,0,tw,h],[tw+g,0,tw,h]]}}
+  const h=w*.5625,tw=(w-g)/2,th=(h-g)/2;
+  if(n===3)return{w,h,tiles:[[0,0,tw,h],[tw+g,0,tw,th],[tw+g,th+g,tw,th]]};
+  return{w,h,tiles:[[0,0,tw,th],[tw+g,0,tw,th],[0,th+g,tw,th],[tw+g,th+g,tw,th]]}}
+function drawMedia(c,items,box,x,y,rad){c.save();rr(c,x,y,box.w,box.h,rad);c.clip();c.fillStyle='#fff';c.fillRect(x,y,box.w,box.h);
+  box.tiles.forEach((tl,i)=>{const im=items[i].img,[tx,ty,tw,th]=tl;const s=Math.max(tw/im.width,th/im.height);const sw=tw/s,sh=th/s;
+    c.drawImage(im,(im.width-sw)/2,(im.height-sh)/2,sw,sh,x+tx,y+ty,tw,th)});
+  c.restore();c.strokeStyle=BORDER;c.lineWidth=1;rr(c,x+.5,y+.5,box.w-1,box.h-1,rad);c.stroke()}
+
+async function buildCard(t,opt){
+  const m=document.createElement('canvas').getContext('2d');
+  const a=t.author||{},q=opt.quote?t.quote:null;
+  const media=opt.media?await mediaItems(t):[];
+  const text=cleanText(t,media.length||q||(t.media&&t.media.all&&t.media.all.length));
+  const fName='700 15px '+FONT,fHandle='400 15px '+FONT,fText='400 17px '+FONT,fQ='400 15px '+FONT;
+  const bcol=badgeColor(a);
+  m.font=fName;const nameW=m.measureText(a.name||'').width+(bcol?22:0);m.font=fHandle;const handleW=m.measureText('@'+(a.screen_name||'')).width;
+  const tl=text?wrap(m,toks(text),fText,IW):null;
+  const mb=mediaBox(media,IW,560);
+  let ql=null,qm=[],qmb=null,qa=null,qcol=null,qhead=null;
+  if(q){qa=q.author||{};qcol=badgeColor(qa);
+    if(opt.media)qm=await mediaItems(q);qmb=mediaBox(qm,IW-24,300);
+    const qt=cleanText(q,qm.length||(q.media&&q.media.all&&q.media.all.length));ql=qt?wrap(m,toks(qt),fQ,IW-24):null}
+  let y=P+40;let contentW=48+Math.max(nameW,handleW);
+  const parts=[];
+  if(tl){y+=12;parts.push(['text',y]);y+=tl.L.length*24;contentW=Math.max(contentW,tl.w)}
+  if(mb){y+=12;parts.push(['media',y]);y+=mb.h;contentW=Math.max(contentW,mb.w)}
+  let qh=0;if(q){qh=12+20+(ql?4+ql.L.length*20:0)+(qmb?10+qmb.h:0)+12;y+=12;parts.push(['quote',y]);y+=qh;contentW=IW}
+  y+=P;const cw=Math.ceil(Math.min(IW,contentW))+2*P,ch=Math.ceil(y);
+  const cv=document.createElement('canvas');cv.width=cw*S;cv.height=ch*S;const c=cv.getContext('2d');c.scale(S,S);
+  c.fillStyle='#fff';c.fillRect(0,0,cw,ch);
+  try{const av=await loadImg(String(a.avatar_url||'').replace('_normal','_200x200'));c.save();c.beginPath();c.arc(P+20,P+20,20,0,Math.PI*2);c.clip();c.drawImage(av,P,P,40,40);c.restore()}catch(e){c.fillStyle='#cfd9de';c.beginPath();c.arc(P+20,P+20,20,0,Math.PI*2);c.fill()}
+  c.textBaseline='alphabetic';c.fillStyle=INK;c.font=fName;c.fillText(a.name||'',P+52,P+17);
+  if(bcol){const nw=c.measureText(a.name||'').width;drawBadge(c,P+52+nw+3,P+2,18,bcol)}
+  c.fillStyle=GREY;c.font=fHandle;c.fillText('@'+(a.screen_name||''),P+52,P+37);
+  for(const [kind,yy] of parts){
+    if(kind==='text')drawLines(c,tl,fText,P,yy,24);
+    if(kind==='media')drawMedia(c,media,mb,P,yy,16);
+    if(kind==='quote'){c.strokeStyle=BORDER;c.lineWidth=1;rr(c,P+.5,yy+.5,IW-1,qh-1,16);c.stroke();
+      let qy=yy+12,qx=P+12;
+      try{const av=await loadImg(String(qa.avatar_url||''));c.save();c.beginPath();c.arc(qx+10,qy+10,10,0,Math.PI*2);c.clip();c.drawImage(av,qx,qy,20,20);c.restore()}catch(e){}
+      c.font=fName;c.fillStyle=INK;c.fillText(qa.name||'',qx+26,qy+15);let hx=qx+26+c.measureText(qa.name||'').width+4;
+      if(qcol){drawBadge(c,hx,qy+1,17,qcol);hx+=21}
+      c.font=fHandle;c.fillStyle=GREY;c.fillText('@'+(qa.screen_name||''),hx,qy+15);qy+=20;
+      if(ql){qy+=4;drawLines(c,ql,fQ,qx,qy,20);qy+=ql.L.length*20}
+      if(qmb){qy+=10;drawMedia(c,qm,qmb,qx,qy,12)}}}
+  return cv}
+
+async function compose(card){const [bg,logo]=await Promise.all([bgP,logoP]);
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');
+  c.drawImage(bg,0,0,W,H);
+  const maxw=BW-2*PAD,maxh=(BOTMAX-TOPMIN)-2*PAD;const k=Math.min(maxw/card.width,maxh/card.height);
+  const sw=Math.round(card.width*k),sh=Math.round(card.height*k),bw=sw+2*PAD,bh=sh+2*PAD;
+  const x0=Math.round(CX-bw/2);let y0=Math.round(CY-bh/2);y0=Math.max(TOPMIN,Math.min(y0,BOTMAX-bh));
+  c.save();c.shadowColor='rgba(0,0,0,.49)';c.shadowBlur=16;rr(c,x0,y0,bw,bh,R);c.fillStyle='#fff';c.fill();c.restore();
+  const g=c.createLinearGradient(0,y0,0,y0+bh);g.addColorStop(0,'rgb(255,223,0)');g.addColorStop(1,'rgb(255,255,255)');
+  c.strokeStyle=g;c.lineWidth=1.5;rr(c,x0+.75,y0+.75,bw-1.5,bh-1.5,R);c.stroke();
+  c.imageSmoothingQuality='high';c.drawImage(card,x0+PAD,y0+PAD,sw,sh);
+  return cv}
+
+function addItem(r){const d=document.createElement('div');d.className='item';
+  if(r.err){const e=document.createElement('div');e.className='err';e.textContent=r.id+': '+r.err;d.append(e)}
+  else{const im=document.createElement('img');im.src=r.url;im.alt=r.name;const nm=document.createElement('div');nm.className='nm';nm.textContent=r.name;
+    const b=document.createElement('button');b.className='btn';b.type='button';b.textContent='Save';b.onclick=()=>save([r]);d.append(im,nm,b)}
+  $('grid').append(d);$('empty').hidden=true}
+async function save(list){const files=list.filter(r=>r.file).map(r=>r.file);if(!files.length)return;
+  if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files});return}catch(e){if(e.name==='AbortError')return}}
+  for(const r of list.filter(r=>r.file)){const a=document.createElement('a');a.href=r.url;a.download=r.name;document.body.append(a);a.click();a.remove();await new Promise(z=>setTimeout(z,300))}}
+
+$('paste').onclick=async()=>{try{const t=await navigator.clipboard.readText();if(t)$('links').value=($('links').value?$('links').value+'\n':'')+t}catch(e){$('status').textContent='Long-press in the box and tap Paste instead.'}};
+$('clear').onclick=()=>{$('links').value='';$('grid').innerHTML='';results.forEach(r=>r.url&&URL.revokeObjectURL(r.url));results=[];$('allRow').hidden=true;$('empty').hidden=false;$('status').textContent=''};
+$('saveAll').onclick=()=>save(results);
+$('make').onclick=async()=>{const list=ids($('links').value);if(!list.length){$('status').textContent='No X links found.';return}
+  const opt={quote:$('optQuote').checked,media:$('optMedia').checked};$('make').disabled=true;let n=0;
+  for(const id of list){n++;$('status').textContent='Making '+n+' of '+list.length+'…';
+    try{const t=await getTweet(id);const card=await buildCard(t,opt);const post=await compose(card);
+      const blob=await new Promise(z=>post.toBlob(z,'image/png'));const name='SG_'+((t.author&&t.author.screen_name)||'tweet')+'_'+id+'.png';
+      const r={id,name,url:URL.createObjectURL(blob),file:new File([blob],name,{type:'image/png'})};results.push(r);addItem(r)}
+    catch(e){addItem({id,err:e.message||'Failed'})}}
+  $('status').textContent='Done: '+results.length+' post'+(results.length===1?'':'s')+' ready.';$('allRow').hidden=results.length<2;$('make').disabled=false};
+}
+</script>
+</body>
+</html>
