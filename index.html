@@ -159,9 +159,22 @@ function addItem(r){const d=document.createElement('div');d.className='item';
   else{const im=document.createElement('img');im.src=r.url;im.alt=r.name;const nm=document.createElement('div');nm.className='nm';nm.textContent=r.name;
     const b=document.createElement('button');b.className='btn';b.type='button';b.textContent='Save';b.onclick=()=>save([r]);d.append(im,nm,b)}
   $('grid').append(d);$('empty').hidden=true}
-async function save(list){const files=list.filter(r=>r.file).map(r=>r.file);if(!files.length)return;
-  if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files});return}catch(e){if(e.name==='AbortError')return}}
-  for(const r of list.filter(r=>r.file)){const a=document.createElement('a');a.href=r.url;a.download=r.name;document.body.append(a);a.click();a.remove();await new Promise(z=>setTimeout(z,300))}}
+const MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+async function makeZip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+  for(const f of files){const data=new Uint8Array(await f.arrayBuffer()),name=enc.encode(f.name),crc=crc32(data);
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,name.length,true);
+    parts.push(h,name,data);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,name.length,true);c.setUint32(42,off,true);
+    cen.push(c,name);off+=30+name.length+data.length}
+  const cs=cen.reduce((a,x)=>a+x.byteLength,0);const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cen,e],{type:'application/zip'})}
+function dl(url,name){const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove()}
+async function save(list){const ok=list.filter(r=>r.file);const files=ok.map(r=>r.file);if(!files.length)return;
+  if(MOBILE&&navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files});return}catch(e){if(e.name==='AbortError')return}}
+  if(ok.length===1){dl(ok[0].url,ok[0].name);return}
+  const z=await makeZip(files);const u=URL.createObjectURL(z);dl(u,'JF1_posts.zip');setTimeout(()=>URL.revokeObjectURL(u),5000)}
 
 $('paste').onclick=async()=>{try{const t=await navigator.clipboard.readText();if(t)$('links').value=($('links').value?$('links').value+'\n':'')+t}catch(e){$('status').textContent='Long-press in the box and tap Paste instead.'}};
 $('clear').onclick=()=>{$('links').value='';$('grid').innerHTML='';results.forEach(r=>r.url&&URL.revokeObjectURL(r.url));results=[];$('allRow').hidden=true;$('empty').hidden=false;$('status').textContent=''};
