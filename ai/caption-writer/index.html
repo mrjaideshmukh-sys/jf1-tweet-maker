@@ -1,0 +1,342 @@
+<!doctype html><html><head><script src="../../ai.js"></script><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Caption Writer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: inputs column (brand, tone, story) beside a results column of three caption cards; stacks on phones */
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --ink: #131a26;
+  --muted: #5d6879;
+  --line: #dde2ea;
+  --accent: #2456d6;
+  --accent-ink: #ffffff;
+  --accent-soft: #e6edfc;
+  --warn: #9a5b00;
+  --warn-soft: #fff3df;
+  --good: #1d7a46;
+  --good-soft: #e3f4ea;
+  --bad: #b42318;
+  --bad-soft: #fde8e6;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f141c; --surface: #18202c; --ink: #e8edf5; --muted: #9aa6b8; --line: #2a3546;
+    --accent: #7fa2ff; --accent-ink: #0f141c; --accent-soft: #1d2a45; --warn: #f0b45a; --warn-soft: #33270f;
+    --good: #5fd08f; --good-soft: #143222; --bad: #ff8a80; --bad-soft: #3a1714;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f141c; --surface: #18202c; --ink: #e8edf5; --muted: #9aa6b8; --line: #2a3546;
+  --accent: #7fa2ff; --accent-ink: #0f141c; --accent-soft: #1d2a45; --warn: #f0b45a; --warn-soft: #33270f;
+  --good: #5fd08f; --good-soft: #143222; --bad: #ff8a80; --bad-soft: #3a1714;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px;
+  padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+h1 { font-family: var(--font-display); font-size: 1.9rem; margin: 0; letter-spacing: -0.01em; }
+.sub { color: var(--muted); margin: 4px 0 0; }
+.cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 24px; align-items: start; }
+@media (max-width: 820px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.field { display: flex; flex-direction: column; gap: 8px; }
+.label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips input { position: absolute; opacity: 0; pointer-events: none; }
+.chips label {
+  padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); cursor: pointer;
+  font-weight: 500; font-size: 14px; background: var(--bg); user-select: none;
+}
+.chips input:checked + label { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.chips input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+textarea {
+  width: 100%; min-height: 170px; resize: vertical; padding: 12px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; line-height: 1.5;
+}
+textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+.hint { color: var(--muted); font-size: 13px; margin: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+button {
+  font: inherit; font-weight: 600; border-radius: 8px; padding: 10px 16px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button:disabled { opacity: 0.55; cursor: default; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.results { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.status { color: var(--muted); padding: 18px; border: 1px dashed var(--line); border-radius: 12px; background: var(--surface); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.angle { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: var(--accent); background: var(--accent-soft); padding: 3px 9px; border-radius: 999px; }
+.count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.caption { white-space: pre-wrap; line-height: 1.55; margin: 0; overflow-wrap: anywhere; }
+.card button { align-self: flex-start; padding: 7px 14px; font-size: 14px; }
+.fc { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.fc-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fc-head strong { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.fc-sum { font-size: 13px; font-weight: 600; }
+.fc-sum[data-s="ok"] { color: var(--good); }
+.fc-sum[data-s="unverified"] { color: var(--warn); }
+.fc-sum[data-s="wrong"] { color: var(--bad); }
+.fc ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.fc li { display: flex; gap: 10px; align-items: flex-start; }
+.pill { flex: none; width: 54px; text-align: center; font-size: 11px; font-weight: 600; border-radius: 999px; padding: 3px 0; }
+.pill[data-s="ok"] { background: var(--good-soft); color: var(--good); }
+.pill[data-s="unverified"] { background: var(--warn-soft); color: var(--warn); }
+.pill[data-s="wrong"] { background: var(--bad-soft); color: var(--bad); }
+.fc-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fc-claim { line-height: 1.45; overflow-wrap: anywhere; }
+.fc-note { color: var(--muted); font-size: 13.5px; line-height: 1.4; }
+.fc-foot { margin: 0; color: var(--muted); font-size: 12.5px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Caption Writer</h1>
+    <p class="sub">Paste the story, pick the page and tone, get three captions in house style.</p>
+  </header>
+
+  <div class="cols">
+    <form class="panel" id="form">
+      <div class="field">
+        <span class="label">Page</span>
+        <div class="chips" id="brand">
+          <input type="radio" name="brand" id="b-warmup" value="WarmUp" checked><label for="b-warmup">WarmUp</label>
+          <input type="radio" name="brand" id="b-fn" value="Football.Newz"><label for="b-fn">Football.Newz</label>
+          <input type="radio" name="brand" id="b-her" value="FootballHER"><label for="b-her">FootballHER</label>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="label">Tone</span>
+        <div class="chips" id="tone">
+          <input type="radio" name="tone" id="t-break" value="Breaking news" checked><label for="t-break">Breaking</label>
+          <input type="radio" name="tone" id="t-ach" value="Major achievement or record"><label for="t-ach">Achievement</label>
+          <input type="radio" name="tone" id="t-debate" value="Debate that invites comments"><label for="t-debate">Debate</label>
+          <input type="radio" name="tone" id="t-fun" value="Funny moment or light banter"><label for="t-fun">Banter</label>
+          <input type="radio" name="tone" id="t-her" value="Heritage, nostalgia or on this day"><label for="t-her">Heritage</label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="label" for="story">Story and facts</label>
+        <textarea id="story" placeholder="Paste the news, stats and names here. Only what you put here is used, so include the numbers you want in the caption."></textarea>
+        <p class="hint">Captions only use facts from this box. Every claim is fact checked and marked OK, Wrong or Check.</p>
+      </div>
+
+      <div class="row">
+        <label class="toggle" for="longer"><input type="checkbox" id="longer"> Longer caption</label>
+        <label class="toggle" for="emoji"><input type="checkbox" id="emoji"> Allow a few emojis</label>
+      </div>
+
+      <div class="row">
+        <button type="submit" class="primary" id="go">Write captions</button>
+        <button type="button" id="again" hidden>Try another set</button>
+        <button type="button" id="stop" hidden>Stop</button>
+      </div>
+    </form>
+
+    <div class="results" id="results" aria-live="polite">
+      <div class="status" id="status">Your three caption options will appear here, each with a Copy button.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const form = $("form"), story = $("story"), go = $("go"), again = $("again"), stopBtn = $("stop"), results = $("results");
+let sample = null, ctl = null, ready = false, blocked = false;
+
+const BRAND_NOTES = {
+  "WarmUp": "WarmUp is a big general sports page (about 3.5M followers). Present it as a sports page. Breaking news and big moments fit here.",
+  "Football.Newz": "Football.Newz covers men's football heritage and records: legends, classic goals, awards, scoring records, kits, stadiums, on this day. It does not chase breaking news, so frame stories around history, records and context.",
+  "FootballHER": "FootballHER covers women's football: WSL, Women's Champions League, internationals, players, stats and heritage."
+};
+
+const RULES = `House style rules (follow all of them):
+- Natural, simple and direct language. Write like a social media native, not a news article.
+- No corny, forced or overly dramatic wording.
+- Never use em dashes or en dashes.
+- Use names, statistics and context only where they strengthen the post.
+- Hook should grab attention without being misleading.
+- Do not copy the wording of other publishers.
+- Standard text formatting. No hashtags unless the story text asks for them.
+- Use ONLY facts given in the story text. Never invent quotes, statistics, results, dates or player details.`;
+
+try {
+  const saved = JSON.parse(localStorage.getItem("cw-prefs") || "{}");
+  if (saved.brand) { const r = form.querySelector(`input[name=brand][value="${CSS.escape(saved.brand)}"]`); if (r) r.checked = true; }
+  if (saved.tone) { const r = form.querySelector(`input[name=tone][value="${CSS.escape(saved.tone)}"]`); if (r) r.checked = true; }
+} catch (e) {}
+
+function prefs() {
+  const brand = form.querySelector("input[name=brand]:checked").value;
+  const tone = form.querySelector("input[name=tone]:checked").value;
+  try { localStorage.setItem("cw-prefs", JSON.stringify({ brand, tone })); } catch (e) {}
+  return { brand, tone, longer: $("longer").checked, emoji: $("emoji").checked };
+}
+
+function buildPrompt(p, text) {
+  return `You write Instagram and X captions for a sports media page.
+
+Page: ${p.brand}. ${BRAND_NOTES[p.brand]}
+Tone: ${p.tone}.
+Length: ${p.longer ? "3 to 5 sentences" : "short, 1 to 2 sentences"}.
+Emojis: ${p.emoji ? "at most 2 in total, only at the end of a sentence or caption, never in the middle of a sentence" : "none"}.
+
+${RULES}
+
+Story text:
+"""
+${text.slice(0, 6000)}
+"""
+
+Write 3 different caption options, each taking a different angle.
+
+Then fact check the story. Pull out every factual claim that matters for the post (names and spellings, clubs, numbers, stats, records, dates, scores, competitions, quotes). For each one, compare it with what you know and give a status:
+- "ok": matches what you know.
+- "wrong": conflicts with what you know. Say what you believe is correct in the note.
+- "unverified": too recent or too specific for you to confirm (for example anything after your knowledge cutoff, live results, fresh transfers). Say what to check in the note.
+Be strict. Check spelling of names. Check that records and "first ever" or "most ever" claims are really true. Check that numbers add up inside the story. Never guess: if unsure, use "unverified".
+Make sure no caption repeats a claim you marked "wrong".
+
+Reply with only JSON in this shape:
+{"captions":[{"angle":"short label, 2 to 4 words","caption":"the caption text"}],"factcheck":[{"claim":"the claim","status":"ok|wrong|unverified","note":"short note"}]}`;
+}
+
+function clean(s) {
+  return String(s || "").replace(/\s*[—–]\s*/g, ", ").replace(/,\s*,/g, ",").trim();
+}
+
+function setStatus(msg) {
+  results.replaceChildren();
+  const d = document.createElement("div");
+  d.className = "status"; d.textContent = msg;
+  results.append(d);
+}
+
+function copyText(btn, text) {
+  const done = () => { btn.textContent = "Copied"; setTimeout(() => (btn.textContent = "Copy"), 1500); };
+  try {
+    navigator.clipboard.writeText(text).then(done, () => selectFallback(btn));
+  } catch (e) { selectFallback(btn); }
+}
+function selectFallback(btn) {
+  const p = btn.closest(".card").querySelector(".caption");
+  const r = document.createRange(); r.selectNodeContents(p);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  btn.textContent = "Selected, press Ctrl+C";
+}
+
+function render(data) {
+  results.replaceChildren();
+  const caps = Array.isArray(data && data.captions) ? data.captions : [];
+  if (!caps.length) { setStatus("No captions came back. Try again, or add a bit more detail to the story."); return; }
+  for (const c of caps.slice(0, 3)) {
+    const text = clean(c.caption);
+    const card = document.createElement("div"); card.className = "card";
+    const head = document.createElement("div"); head.className = "card-head";
+    const angle = document.createElement("span"); angle.className = "angle"; angle.textContent = String(c.angle || "Option");
+    const count = document.createElement("span"); count.className = "count"; count.textContent = text.length + " characters";
+    head.append(angle, count);
+    const p = document.createElement("p"); p.className = "caption"; p.textContent = text;
+    const b = document.createElement("button"); b.type = "button"; b.textContent = "Copy";
+    b.addEventListener("click", () => copyText(b, text));
+    card.append(head, p, b);
+    results.append(card);
+  }
+  const fc = Array.isArray(data.factcheck) ? data.factcheck.filter(f => f && f.claim) : [];
+  const box = document.createElement("div"); box.className = "fc";
+  const head = document.createElement("div"); head.className = "fc-head";
+  const t = document.createElement("strong"); t.textContent = "Fact check";
+  const order = { wrong: 0, unverified: 1, ok: 2 };
+  fc.sort((a, b) => (order[a.status] ?? 1) - (order[b.status] ?? 1));
+  const nWrong = fc.filter(f => f.status === "wrong").length;
+  const nUnv = fc.filter(f => f.status !== "wrong" && f.status !== "ok").length;
+  const sum = document.createElement("span"); sum.className = "fc-sum";
+  sum.textContent = !fc.length ? "No checkable claims found"
+    : nWrong ? `${nWrong} wrong, fix before posting`
+    : nUnv ? `${nUnv} to confirm before posting`
+    : "All claims match";
+  sum.dataset.s = nWrong ? "wrong" : nUnv ? "unverified" : "ok";
+  head.append(t, sum); box.append(head);
+  if (fc.length) {
+    const ul = document.createElement("ul");
+    for (const f of fc.slice(0, 12)) {
+      const st = f.status === "ok" || f.status === "wrong" ? f.status : "unverified";
+      const li = document.createElement("li");
+      const pill = document.createElement("span"); pill.className = "pill"; pill.dataset.s = st;
+      pill.textContent = st === "ok" ? "OK" : st === "wrong" ? "Wrong" : "Check";
+      const body = document.createElement("div"); body.className = "fc-body";
+      const c = document.createElement("div"); c.className = "fc-claim"; c.textContent = clean(f.claim);
+      body.append(c);
+      if (f.note && st !== "ok") { const n = document.createElement("div"); n.className = "fc-note"; n.textContent = clean(f.note); body.append(n); }
+      li.append(pill, body); ul.append(li);
+    }
+    box.append(ul);
+  }
+  const foot = document.createElement("p"); foot.className = "fc-foot";
+  foot.textContent = "Checked against the AI's own knowledge, not live sources. Anything recent shows as Check: confirm it on an official source.";
+  box.append(foot);
+  results.append(box);
+}
+
+const ERR = {
+  gemini_key: "Add or fix your free Gemini key (button at the bottom right), then try again.",
+  gemini_error: "Gemini didn't answer. Press Write captions to try again.",
+  not_granted: "Claude access was declined for this page. Reload the page and allow it to write captions.",
+  sampling_disabled: "Claude isn't available on this account right now.",
+  rate_limited: "Gemini's free limit is used up for now. Wait a minute, or try again later today.",
+  session_expired: "You've been signed out. Sign in to claude.ai again, then retry.",
+  refused: "The AI couldn't write captions for this text. Try rewording the story.",
+  invalid_json: "The answer came back in the wrong format. Press Write captions again.",
+  empty_completion: "Nothing came back. Add a bit more detail and try again."
+};
+
+async function run(fresh) {
+  const text = story.value.trim();
+  if (!text) { story.focus(); setStatus("Paste the story first, then press Write captions."); return; }
+  if (!sample) { setStatus(ready ? "Caption writing isn't available in this view. Add your Gemini key (button at the bottom right)." : "Still loading. Try again in a moment."); return; }
+  const p = prefs();
+  ctl = new AbortController();
+  go.disabled = true; again.hidden = true; stopBtn.hidden = false;
+  setStatus("Writing captions and fact checking...");
+  try {
+    const data = await sample.json(buildPrompt(p, text), { signal: ctl.signal, cache: fresh ? false : true });
+    render(data);
+    again.hidden = false;
+  } catch (e) {
+    if (e && e.code === "cancelled") setStatus("Stopped.");
+    else setStatus(ERR[e && e.code] || "Something went wrong on the AI's side. Press Write captions to try again.");
+    if (e && (e.code === "not_granted" || e.code === "sampling_disabled")) blocked = true;
+  } finally {
+    go.disabled = blocked;
+    stopBtn.hidden = true;
+  }
+}
+
+form.addEventListener("submit", e => { e.preventDefault(); run(false); });
+again.addEventListener("click", () => run(true));
+stopBtn.addEventListener("click", () => ctl && ctl.abort());
+story.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(false); } });
+
+(async () => {
+  try { sample = window.claude ? await window.claude.use("sample") : null; } catch (e) { sample = null; }
+  ready = true;
+  if (!sample) setStatus("Caption writing needs Claude, which isn't available in this view. Add your Gemini key (button at the bottom right).");
+})();
+</script>
+
+</body></html>
