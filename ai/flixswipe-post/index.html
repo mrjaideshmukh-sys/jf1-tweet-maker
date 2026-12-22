@@ -122,7 +122,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
         <label for="igc">Instagram caption <span class="hint">· goes in the post's caption, not on the image</span></label>
         <div class="row" style="margin-top:0"><button class="dark" id="cgen">Write caption with AI</button><label class="chk"><input type="checkbox" id="tags" checked> Hashtags</label></div>
         <div class="status" id="cst"></div>
-        <textarea id="igc" style="min-height:160px" placeholder="Your caption shows up here. Edit it however you like."></textarea>
+        <textarea id="igc" style="min-height:200px" placeholder="Your caption shows up here. Edit it however you like."></textarea>
         <div class="row"><button id="ccopy">Copy caption</button></div>
       </div>
 
@@ -399,30 +399,21 @@ $('cgen').onclick=async()=>{
   if(!imgs&&!hl){$('cst').textContent='AI can\'t see pictures here, so add a line about the post above.';$('cgen').disabled=false;return}
   const prompt=`You write Instagram captions for "FlixSwipe", a film and TV news and meme page. The attached picture IS the post. Read the text on it first and work out which kind of post it is: a MEME (a joke, a relatable line, a reaction, a fan opinion) or NEWS (something was announced, said, released or reported). Followers have already seen the picture, so never describe it or what's in it (no "in this photo", "the image shows", "we see", no talking about faces, outfits, backgrounds or the layout unless that is the actual news).${hl?`\nNote from the editor: """${hl}"""`:''}${take?`\nThe reaction line on the post: """${take}"""`:''}
 
-Write one caption, the way a film fan who runs a meme page would actually type it.
-
-If it's a MEME:
-- 1 to 3 short sentences, under 40 words in total
-- stay on the exact joke in the post and add to it. don't explain the joke and don't start a new topic
-- no backstory. never list an actor's other films or roles, and never explain who someone is or who they play. fans know. mention a film only if the joke needs it
-- skip the closing question unless it's one a friend would really ask
-
-If it's NEWS:
-- 50 to 90 words, 2 or 3 short paragraphs
-- first line says the interesting bit straight, without repeating the headline word for word
-- then what happened and only the background a fan needs to get why it matters. one or two facts, not a career summary
-- one dry or funny remark if it comes naturally
-- can end on a simple specific question, or just stop
-
-For both:
+Write one detailed caption in a natural, human way, like a film fan who knows their stuff telling a friend.
+- open with a hook line that makes people tap "more", not a repeat of the text on the post
+- then 2 to 4 short paragraphs, around 90 to 150 words in total
+- every paragraph has to be about what this exact post is about. if it's NEWS: what happened, the context and backstory, why it matters to fans. if it's a MEME: carry the joke through the whole caption and back it up with specific scenes, moments or details from the film or show it's about
+- use detail that belongs to this post. don't pad it with a list of someone's other films or roles, and only bring up another title if it's part of the same story or joke
+- one clever or funny observation
 - only include facts you're confident are true. if you're not sure of a detail, leave it out. never make up quotes, numbers or dates
 - casual, plain words, neutral English with no British or American slang (no "mum", "mate", "y'all")
 - it must not read like AI wrote it. avoid: "Some people... X has been..." openers, lists of three, "different roles, same...", "her whole career runs on", "this energy", "our honest answer", "so be honest", "stronger than all of us", "do you X, or do you Y?", neat one-line summaries at the end of a paragraph, "in a world where", "buckle up", "let's dive in", "game-changer", "it's giving". no em dashes
 - before you answer, reread it. cut any sentence that would still make sense under a different post
 - use people's full names on first mention
 - write it as the page posting to its followers, not as an explanation to the editor
-- one emoji at most, and none is fine
-${$('tags').checked?'- after a blank line, add 3 to 5 relevant hashtags on one line (specific to the people or titles first; not counted in the word limit)':'- no hashtags'}
+- end with a specific question about this post that gets people commenting
+- 1 or 2 emojis max, only where they feel natural
+${$('tags').checked?'- after a blank line, add 5 to 8 relevant hashtags on one line (mix of broad film tags and specific ones for the people or titles)':'- no hashtags'}
 Return only the caption text, nothing before or after it.`;
   try{
     let got=false;
